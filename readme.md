@@ -1,53 +1,35 @@
-# Spring Boot using IBM MQ JMS 
+# Notification SQS Handler (AWS Lambda)
 
-### **application.properties**
+A cloud-native AWS Lambda that consumes notification alerts from an Amazon SQS
+queue. It replaces the previous Spring Boot + IBM MQ / JMS implementation; all
+IBM MQ and JMS dependencies have been removed.
 
-        ibm.mq.queueManager=QM1
-        ibm.mq.channel=DEV.ADMIN.SVRCONN
-        ibm.mq.connName=localhost(1414)
-        ibm.mq.user=admin
-        ibm.mq.password=passw0rd
+## Handler
 
+- Class: `com.sm.jms.NotificationSqsHandler`
+- Signature: `implements RequestHandler<SQSEvent, Void>`
+- Each SQS record body is expected to be JSON matching `NotificationRequest`:
 
-
-### **Docker Command**
-    - Pull ibm mq image : I used IBM MQ V9.2.4.0
-        - docker pull ibmcom/mq:latest
-
-    - Create Volume 
-        - docker volume create qm1data
-
-    - Docker Run in detach mode 
-        docker run --env LICENSE=accept --env MQ_QMGR_NAME=QM1 --volume qm1data:/mnt/mqm --publish 1414:1414 --publish 9443:9443 --detach --env MQ_APP_PASSWORD=passw0rd ibmcom/mq:latest
-
-### **IBM Console**
-    
-    https://localhost:9443/ibmmq/console
-    
-    - Credentials
-            Username: admin 
-            password: passw0rd
-
-    - Create Queue
-            NOTIFICATION.Q
-
-
-### **Curl Request**
-        curl --location --request POST 'localhost:8080/notification' \
-        --header 'Content-Type: application/json' \
-        --data-raw '{
-        "message":"hello world",
+      {
+        "message": "hello world",
         "identifier": "U123-123"
-        }'
+      }
 
+- JSON deserialization is handled gracefully: empty/null bodies and malformed
+  payloads are logged and skipped, and a bad record never aborts the rest of the
+  batch.
 
-### **Reference**
+## Build
 
-    MQ docker:
-    https://github.com/ibm-messaging/mq-container
-    
-    MQ JMS spring starter:
-    https://github.com/ibm-messaging/mq-jms-spring
-    
-    IBM JMS spring documentation:
-    https://developer.ibm.com/technologies/java/tutorials/mq-jms-application-development-with-spring-boot/#
+    ./mvnw clean package
+
+Produces a deployable fat jar at `target/notification-sqs-handler.jar` (built
+with the Maven Shade plugin).
+
+## Deploy
+
+Configure the Lambda handler entrypoint as:
+
+    com.sm.jms.NotificationSqsHandler::handleRequest
+
+and attach an SQS event source mapping to the function.
